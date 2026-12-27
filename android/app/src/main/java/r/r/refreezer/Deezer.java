@@ -439,6 +439,26 @@ public class Deezer {
         return original;
     }
 
+    //Track data from the private (gateway) API, includes SNG_CONTRIBUTORS
+    public JSONObject getPrivateTrackData(String trackId) throws Exception {
+        JSONObject privateRaw = callGWAPI("deezer.pageTrack", "{\"sng_id\": \"" + trackId + "\"}");
+        return privateRaw.getJSONObject("results").getJSONObject("DATA");
+    }
+
+    //Join the names of one contributor role, null if there are none
+    static String joinContributors(JSONObject contributors, String role, String separator) {
+        JSONArray names = contributors.optJSONArray(role);
+        if (names == null) return null;
+        StringBuilder joined = new StringBuilder();
+        for (int i = 0; i < names.length(); i++) {
+            String name = names.optString(i, "").trim();
+            if (name.isEmpty()) continue;
+            if (joined.length() > 0) joined.append(separator);
+            joined.append(name);
+        }
+        return joined.length() > 0 ? joined.toString() : null;
+    }
+
     //Tag track with data from API
     public void tagTrack(String path, JSONObject publicTrack, JSONObject publicAlbum, String cover, Lyrics lyricsData, JSONObject privateJson, DownloadService.DownloadSettings settings) throws Exception {
         TagOptionSingleton.getInstance().setAndroid(true);
@@ -500,65 +520,25 @@ public class Deezer {
         //Additional tags from private api
         if (settings.tags.contributors) {
             try {
-                if (privateJson != null && privateJson.has("SNG_CONTRIBUTORS")) {
-                    JSONObject contrib = privateJson.getJSONObject("SNG_CONTRIBUTORS");
-                    //Composer
-                    if (contrib.has("composer")) {
-                        JSONArray composers = contrib.getJSONArray("composer");
-                        StringBuilder composer = new StringBuilder();
-                        for (int i = 0; i < composers.length(); i++)
-                            composer.append(settings.artistSeparator).append(composers.getString(i));
-                        if (composer.length() > 2)
-                            tag.setField(FieldKey.COMPOSER, composer.substring(settings.artistSeparator.length()));
-                    }
-                    //Engineer
-                    if (contrib.has("engineer")) {
-                        JSONArray engineers = contrib.getJSONArray("engineer");
-                        StringBuilder engineer = new StringBuilder();
-                        for (int i = 0; i < engineers.length(); i++)
-                            engineer.append(settings.artistSeparator).append(engineers.getString(i));
-                        if (engineer.length() > 2)
-                            tag.setField(FieldKey.ENGINEER, engineer.substring(settings.artistSeparator.length()));
-                    }
-                    //Mixer
-                    if (contrib.has("mixer")) {
-                        JSONArray mixers = contrib.getJSONArray("mixer");
-                        StringBuilder mixer = new StringBuilder();
-                        for (int i = 0; i < mixers.length(); i++)
-                            mixer.append(settings.artistSeparator).append(mixers.getString(i));
-                        if (mixer.length() > 2)
-                            tag.setField(FieldKey.MIXER, mixer.substring(settings.artistSeparator.length()));
-                    }
-                    //Producer
-                    if (contrib.has("producer")) {
-                        JSONArray producers = contrib.getJSONArray("producer");
-                        StringBuilder producer = new StringBuilder();
-                        for (int i = 0; i < producers.length(); i++)
-                            producer.append(settings.artistSeparator).append(producers.getString(i));
-                        if (producer.length() > 2)
-                            tag.setField(FieldKey.MIXER, producer.substring(settings.artistSeparator.length()));
-                    }
+                //Deezer sends an empty array instead of an object when there are no contributors
+                JSONObject contrib = privateJson == null ? null : privateJson.optJSONObject("SNG_CONTRIBUTORS");
+                if (contrib != null) {
+                    String separator = settings.artistSeparator;
+                    String composer = joinContributors(contrib, "composer", separator);
+                    if (composer != null) tag.setField(FieldKey.COMPOSER, composer);
+                    String engineer = joinContributors(contrib, "engineer", separator);
+                    if (engineer != null) tag.setField(FieldKey.ENGINEER, engineer);
+                    String mixer = joinContributors(contrib, "mixer", separator);
+                    if (mixer != null) tag.setField(FieldKey.MIXER, mixer);
+                    String producer = joinContributors(contrib, "producer", separator);
+                    if (producer != null) tag.setField(FieldKey.PRODUCER, producer);
 
                     //FLAC Only
                     if (isFlac) {
-                        //Author
-                        if (contrib.has("author")) {
-                            JSONArray authors = contrib.getJSONArray("author");
-                            StringBuilder author = new StringBuilder();
-                            for (int i = 0; i < authors.length(); i++)
-                                author.append(settings.artistSeparator).append(authors.getString(i));
-                            if (author.length() > 2)
-                                ((FlacTag) tag).setField("AUTHOR", author.substring(settings.artistSeparator.length()));
-                        }
-                        //Writer
-                        if (contrib.has("writer")) {
-                            JSONArray writers = contrib.getJSONArray("writer");
-                            StringBuilder writer = new StringBuilder();
-                            for (int i = 0; i < writers.length(); i++)
-                                writer.append(settings.artistSeparator).append(writers.getString(i));
-                            if (writer.length() > 2)
-                                ((FlacTag) tag).setField("WRITER", writer.substring(settings.artistSeparator.length()));
-                        }
+                        String author = joinContributors(contrib, "author", separator);
+                        if (author != null) ((FlacTag) tag).setField("AUTHOR", author);
+                        String writer = joinContributors(contrib, "writer", separator);
+                        if (writer != null) ((FlacTag) tag).setField("WRITER", writer);
                     }
                 }
             } catch (Exception e) {

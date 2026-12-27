@@ -556,6 +556,16 @@ public class DownloadService extends Service {
                     }
                 }
 
+                //Contributors (composer, producer, ...) are only in the private API.
+                //It is already loaded above when the classic lyrics API was used.
+                if (settings.tags.contributors && privateJson == null) {
+                    try {
+                        privateJson = deezer.getPrivateTrackData(download.trackId);
+                    } catch (Exception e) {
+                        logger.warn("Unable to fetch contributors data! " + e, download);
+                    }
+                }
+
                 if (settings.downloadLyrics) {
                     if (lyricsData == null || !lyricsData.isSynced()){
                        logger.warn("No synched lyrics for track, skipping lyrics file" , download);
